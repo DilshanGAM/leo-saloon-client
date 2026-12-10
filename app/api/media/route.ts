@@ -1,7 +1,7 @@
 import { MediaLocation } from "@/app/generated/prisma/enums";
 import prisma from "@/lib/prisma";
 import { getUser } from "@/utils/authentication";
-import { getMediaType, isValidFile, supabase } from "@/utils/fileHandling";
+import { FileUploadError, getMediaType, isValidFile, supabase, uploadFileToSupabase } from "@/utils/fileHandling";
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -11,51 +11,111 @@ export async function POST(request: NextRequest) {
 
 		const file = formData.get("file");
 
-		if (!isValidFile(file)) {
-			return NextResponse.json(
-				{
-					message: "Invalid file",
-				},
-				{
-					status: 400,
-				},
-			);
-		}
+		const preferredStorageProvider = process.env.PREFERED_STORAGE_PROVIDER || "supabase";
 
-        //generate a unique file name and assign it to the file object
-        const uniqueFileName = randomUUID() + "-" + (file as File).name;
+        if(preferredStorageProvider == "supabase"){
 
-        await supabase.storage.from("media").upload(uniqueFileName, file as File , {
-            contentType : (file as File).type,
-            upsert : false
-        })
-        
-        
+            const media = await uploadFileToSupabase(file as File)
 
-        const media = await prisma.media.create({
-            data : {
-                url : uniqueFileName,
-                location : MediaLocation.SUPABASE,
-                type : getMediaType(file as File)
-            }
-        })
+            return NextResponse.json(
+                {
+                    message : "File uploaded successfully",
+                    media : media
+                }
+            )
 
-        return NextResponse.json(
-            {
-                message : "File uploaded successfully",
-                media : media
-            }
-        )
+        }else{
+            //not yet implemented
+            return NextResponse.json(
+                {
+                    message : "File upload failed",
+                },
+                {
+                    status : 500
+                }
+            )
+        }
+
 	} catch (error) {
+
+        if (error instanceof FileUploadError) {
+            return NextResponse.json(
+                {
+                    message: error.message,
+                },
+                {
+                    status: 400,
+                },
+            );
+        }
+
 		if (error instanceof Error) {
 			return NextResponse.json(
 				{
-					message: error.message,
+					message: "Unexpected error occurred",
 				},
 				{
-					status: 400,
+					status: 500,
 				},
 			);
 		}
 	}
+}
+
+export async function GET(request: NextRequest) {
+
+    const mediaId = request.nextUrl.searchParams.get("id") || ""
+    //go to prisma  and find the media with the given id and return it
+
+    try{
+
+        const media = await prisma.media.findUnique({
+            where : {
+                id : mediaId
+            }
+        })
+
+        if(!media){
+            return NextResponse.json(
+                {
+                    message : "Media not found"
+                },
+                {
+                    status : 404
+                }
+            )
+        }
+
+        if(media?.location == MediaLocation.SUPABASE){
+
+            const { data, error } = await supabase.storage.from("media").createSignedUrl(media.url, 3600)
+
+            if(error){
+                return NextResponse.json(
+                    {
+                        message : "Error generating signed URL"
+                    },
+                    {
+                        status : 500
+                    }
+                )
+            }
+
+            return NextResponse.redirect(data.signedUrl)
+
+        }else{
+            //not yet implemented
+            return NextResponse.json(
+                {
+                    message : "Media not found"
+                },
+                {
+                    status : 404
+                }
+            )
+        }
+
+    }catch(error){
+
+    }
 }
