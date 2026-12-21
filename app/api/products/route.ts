@@ -31,7 +31,14 @@ export async function GET(request : NextRequest){
             skip : (params.pageNumber - 1) * params.pageSize,
             take : params.pageSize,
             include : {
-                media : true
+                media : {
+                    orderBy : {
+                        index : "asc"
+                    },
+                    include : {
+                        media : true
+                    }
+                }
             },
             where : {
                 NOT : {
@@ -67,7 +74,14 @@ export async function GET(request : NextRequest){
             skip : (params.pageNumber - 1) * params.pageSize,
             take : params.pageSize,
             include : {
-                media : true
+                media : {
+                    orderBy : {
+                        index : "asc"
+                    },
+                    include : {
+                        media : true
+                    }
+                }
             },
             where : {
                 status : ProductStatus.ACTIVE
@@ -102,7 +116,7 @@ export async function POST(request : NextRequest){
 
             const parsedBody = ProductCreationRequestSchema.parse(body)
 
-            await prisma.product.create(
+            const product = await prisma.product.create(
                 {
                     data : {
                         sku : parsedBody.sku,
@@ -115,12 +129,39 @@ export async function POST(request : NextRequest){
                         compareAt : parsedBody.compareAt,
                         brand : parsedBody.brand,
                         model : parsedBody.model,
-                        media : {
-                            connect : parsedBody.mediaIds.map((mediaId) => ({id : mediaId}))
-                        }
                     }
                 }
             )
+
+            //create media records if media is provided
+            const mediaIds:string[] = body.mediaIds
+
+            if(mediaIds != null && mediaIds.length > 0){
+
+                for(let i = 0; i < mediaIds.length; i++){
+                    
+                    const ifExists = await prisma.media.findUnique({
+                        where : {
+                            id : mediaIds[i]
+                        }
+                    })
+
+                    if(ifExists == null){
+                        continue
+                    }
+
+                    await prisma.productMediaRecord.create({
+                        data : {
+                            productId : product.id,
+                            mediaId : mediaIds[i],
+                            index : i
+                        }
+                    })
+                }
+                
+            }
+
+
 
             return NextResponse.json(
                 {
@@ -133,6 +174,8 @@ export async function POST(request : NextRequest){
 
             
         }catch(error){
+
+            console.log(error)
 
             if(error instanceof z.ZodError){
 
@@ -272,28 +315,36 @@ export async function PUT(request : NextRequest){
             }
         )
 
-        
+        if(parsedBody.mediaIds != null){
 
-        if(parsedBody.media != null && parsedBody.media.length > 0){
-
-            const parsedMediaArray = MediaArraySchema.parse(parsedBody.media)
-            
-            await prisma.media.deleteMany({
+            //delete all existing media records for this product
+            await prisma.productMediaRecord.deleteMany({
                 where : {
                     productId : id
                 }
             })
 
-            await prisma.product.update({
-                where : {
-                    id : id
-                },
-                data : {
-                    media : {
-                        create : parsedMediaArray
+            //create new media records
+            for(let i = 0; i < parsedBody.mediaIds.length; i++){
+
+                const ifExists = await prisma.media.findUnique({
+                    where : {
+                        id : parsedBody.mediaIds[i]
                     }
+                })
+
+                if(!ifExists){
+                   continue
                 }
-            })
+
+                await prisma.productMediaRecord.create({
+                    data : {
+                        productId : id,
+                        mediaId : parsedBody.mediaIds[i],
+                        index : i
+                    }
+                })
+            }
 
         }
 
@@ -305,6 +356,8 @@ export async function PUT(request : NextRequest){
                 status : 200
             }
         )
+
+        
 
     }catch(error){
 

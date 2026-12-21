@@ -11,13 +11,6 @@ const ServiceCategoryEnum = z.enum(ServiceCategory);
 const ServiceStatusEnum = z.enum(ServiceStatus);
 const MediaTypeEnum = z.enum(MediaType);
 
-// Media Schema
-export const ServiceMediaSchema = z.object({
-    url: z.string()
-        .url("Please provide a valid media URL"),
-
-    type: MediaTypeEnum
-});
 
 // Variant Schema
 export const ServiceVariantSchema = z.object({
@@ -31,8 +24,7 @@ export const ServiceVariantSchema = z.object({
     priorConsultationRequired: z.boolean()
         .default(false),
 
-    media: z.array(ServiceMediaSchema)
-        .default([])
+    mediaIds: z.array(z.string())
 });
 
 // Main Service Creation Schema
@@ -71,9 +63,8 @@ const ServiceCreationRequestSchema = z.object({
     variants: z.array(ServiceVariantSchema)
         .default([]),
 
-    media: z.array(ServiceMediaSchema)
-        .default([])
-});
+    mediaIds: z.array(z.string())
+});z
 
 export default ServiceCreationRequestSchema;
 
@@ -83,8 +74,4 @@ export type ServiceCreationRequest = z.infer<
 
 export type ServiceVariantRequest = z.infer<
     typeof ServiceVariantSchema
->;
-
-export type ServiceMediaRequest = z.infer<
-    typeof ServiceMediaSchema
 >;
